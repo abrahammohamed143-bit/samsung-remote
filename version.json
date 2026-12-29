@@ -1,0 +1,6 @@
+{
+ "version": 1,
+ "build": 1,
+ "apk": "https://github.com/abrahammohamed143-bit/samsung-remote/releases/latest/download/samsung-remote.apk",
+ "notes": "النسخة الأولى: ريموت سامسونج كامل بأوامر NEC الحقيقية (عنوان 07 07)، شاشة «ظبط الأزرار» اللي تجرّب فيها أي أمر وتشوفه على الشاشة قبل ما تثبّته، وباور بديل للشاشات الحديثة."
+}
