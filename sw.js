@@ -1,5 +1,5 @@
 /* ريموت سامسونج — كاش أوفلاين بسيط */
-const CACHE = 'samsung-remote-v3';
+const CACHE = 'samsung-remote-v5';
 const FILES = ['./', './index.html', './styles.css', './app.js', './data/samsung.json', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -13,7 +13,8 @@
    "Flipper-IRDB — TVs/Samsung (٥٧ ملف .ir، أوامر Samsung32) — github.com/Lucaslhm/Flipper-IRDB",
    "irdb — codes/Samsung/TV/7,7.csv (NECx2) — github.com/probonopd/irdb",
    "home-assistant-libs/infrared-protocols — commands/samsung.py (leader 4500/4500, POWER=0x02, POWER_ON=0x99, POWER_OFF=0x98) و codes/samsung/tv.py",
-   "flipperdevices/flipperzero-firmware — lib/infrared/encoder_decoder/samsung (preamble 4500/4500, 32 data bits, address_length 8)"
+   "flipperdevices/flipperzero-firmware — lib/infrared/encoder_decoder/samsung (preamble 4500/4500, 32 data bits, address_length 8)",
+   "IvanGlinkin/Default-IR-vendors-samples — Samsung/TV/README.md (جدول الأوامر المفكوكة: Power=E0E040BF، Enter=E0E016E9، -/--=E0E0C43B)"
   ],
   "cross_check": "٣٧ أمر اتقابلوا بين المصدرين وكلهم متطابقين",
   "frame": "Samsung32: leader 4500/4500, bit0 560/560, bit1 560/1690, 38kHz, 32 bits (address, address, command, ~command) LSB-first per byte"
@@ -390,6 +391,61 @@
    "ar": "أمبينت",
    "b": 111,
    "votes": 2
+  },
+  {
+   "k": "dash",
+   "ar": "شرطة -/--",
+   "b": 196
+  },
+  {
+   "k": "dma",
+   "ar": "DMA",
+   "b": 198
+  },
+  {
+   "k": "emode",
+   "ar": "E-MODE",
+   "b": 41
+  },
+  {
+   "k": "hdmi",
+   "ar": "HDMI",
+   "b": 209
+  },
+  {
+   "k": "srs",
+   "ar": "SRS (صوت)",
+   "b": 118
+  },
+  {
+   "k": "tv_alt",
+   "ar": "TV (نسخة تانية)",
+   "b": 216
+  },
+  {
+   "k": "rgyb",
+   "ar": "ألوان RGYB",
+   "b": 115
+  },
+  {
+   "k": "playpause",
+   "ar": "تشغيل/إيقاف مدمج",
+   "b": 157
+  },
+  {
+   "k": "extra1",
+   "ar": "إكسترا ١ (Okko)",
+   "b": 91
+  },
+  {
+   "k": "extra2",
+   "ar": "إكسترا ٢ (ivi)",
+   "b": 219
+  },
+  {
+   "k": "extra3",
+   "ar": "إكسترا ٣ (megogo)",
+   "b": 59
   }
  ],
  "variants": {
@@ -466,48 +522,8 @@
    ],
    "b": 64,
    "hdr": "samsung",
-   "ar": "الباور المعتاد",
-   "note": "عنوان 07 07 · أمر 02 — E0 E0 40 BF"
-  },
-  {
-   "a": [
-    224,
-    224
-   ],
-   "b": 103,
-   "hdr": "samsung",
-   "ar": "باور الريمونات الحديثة",
-   "note": "عنوان 07 07 · أمر E6 — E0 E0 67 98"
-  },
-  {
-   "a": [
-    224,
-    224
-   ],
-   "b": 153,
-   "hdr": "samsung",
-   "ar": "تشغيل بس (Power on)",
-   "note": "عنوان 07 07 · أمر 99"
-  },
-  {
-   "a": [
-    224,
-    224
-   ],
-   "b": 25,
-   "hdr": "samsung",
-   "ar": "إطفاء بس (Standby)",
-   "note": "عنوان 07 07 · أمر 98"
-  },
-  {
-   "a": [
-    224,
-    224
-   ],
-   "b": 64,
-   "hdr": "nec",
-   "ar": "نفس الباور بهيدر NEC",
-   "note": "هيدر ٩٠٠٠/٤٥٠٠ كبديل"
+   "ar": "الباور المعتاد (تبديل)",
+   "note": "E0 E0 40 BF · أمر 02"
   },
   {
    "a": [
@@ -517,7 +533,37 @@
    "b": 2,
    "hdr": "samsung",
    "ar": "أمر 02 زي ما هو",
-   "note": "لو البايت مش معكوس"
+   "note": "E0 E0 02 FD"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 103,
+   "hdr": "samsung",
+   "ar": "باور الريمونات الحديثة",
+   "note": "E0 E0 67 98 · أمر E6"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 153,
+   "hdr": "samsung",
+   "ar": "تشغيل بس (Power on)",
+   "note": "E0 E0 99 66 · أمر 99"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 25,
+   "hdr": "samsung",
+   "ar": "إطفاء بس (Standby)",
+   "note": "E0 E0 19 E6 · أمر 98"
   },
   {
    "a": [
@@ -527,17 +573,7 @@
    "b": 152,
    "hdr": "samsung",
    "ar": "أمر 98 زي ما هو",
-   "note": "إطفاء بالكتابة الأصلية"
-  },
-  {
-   "a": [
-    224,
-    224
-   ],
-   "b": 153,
-   "hdr": "samsung",
-   "ar": "أمر 99 زي ما هو",
-   "note": "تشغيل بالكتابة الأصلية"
+   "note": "E0 E0 98 67"
   },
   {
    "a": [
@@ -547,27 +583,57 @@
    "b": 230,
    "hdr": "samsung",
    "ar": "أمر E6 زي ما هو",
-   "note": "باور حديث بالكتابة الأصلية"
+   "note": "E0 E0 E6 19"
   },
   {
    "a": [
-    7,
-    7
+    224,
+    224
+   ],
+   "b": 196,
+   "hdr": "samsung",
+   "ar": "باور C4",
+   "note": "E0 E0 C4 3B · -/-- في عيّنات IvanGlinkin، وباور في شاشات تانية"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 90,
+   "hdr": "samsung",
+   "ar": "باور 5A",
+   "note": "E0 E0 5A A5 · من قوايم سامسونج التانية"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 10,
+   "hdr": "samsung",
+   "ar": "باور 0A",
+   "note": "E0 E0 0A F5"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 11,
+   "hdr": "samsung",
+   "ar": "باور 0B",
+   "note": "E0 E0 0B F4"
+  },
+  {
+   "a": [
+    224,
+    224
    ],
    "b": 64,
-   "hdr": "samsung",
-   "ar": "عنوان 07 07 حرفي",
-   "note": "لو العنوان مش معكوس"
-  },
-  {
-   "a": [
-    7,
-    7
-   ],
-   "b": 2,
-   "hdr": "samsung",
-   "ar": "عنوان 07 07 وأمر 02 حرفي",
-   "note": "07 07 02 FD"
+   "hdr": "nec",
+   "ar": "نفس الباور بهيدر NEC",
+   "note": "E0 E0 40 BF بهيدر ٩٠٠٠/٤٥٠٠ (نسخة ١ و٢)"
   }
  ]
 }

@@ -3,7 +3,7 @@
    لشاشات سامسونج. الأوامر كلها من أكواد سامسونج المنشورة (NEC، عنوان 07 07)
    وبتتبعت من باعث الأشعة اللي في الموبايل عن طريق جسر جافا اسمه AndroidIR. */
 
-const APP_VERSION = 3;
+const APP_VERSION = 5;
 const APK_URL = 'https://github.com/abrahammohamed143-bit/samsung-remote/releases/latest/download/samsung-remote.apk';
 const VERSION_URL = 'https://abrahammohamed143-bit.github.io/samsung-remote/version.json';
 
@@ -150,7 +150,7 @@ const S = {
   data: null,
   view: 'remote',
   sentCount: 0,
-  sweep: { on: false, addr: 0, timer: null },
+  run: { on: false, paused: false, step: -1, plan: [], timer: null, cur: null },
   saved: null,
   assign: { step: 'list', key: null },
 };
@@ -369,9 +369,27 @@ function paintRemote() {
 /* ============================ ظبط الأزرار ============================ */
 const BUTTON_ORDER = SLOT_ORDER.map((id) => [id, (SLOTS[id] && (SLOTS[id].label || id)) || id]);
 
+/* أوامر زيادة من جدول IvanGlinkin (Samsung/TV) مش موجودة في المجموعة الأولى */
+const EXTRA_CMDS = [
+  { k: 'dash', ar: 'شرطة -/--', b: 0xC4 },
+  { k: 'dma', ar: 'DMA', b: 0xC6 },
+  { k: 'emode', ar: 'E-MODE', b: 0x29 },
+  { k: 'hdmi', ar: 'HDMI', b: 0xD1 },
+  { k: 'srs', ar: 'SRS (صوت)', b: 0x76 },
+  { k: 'tv_alt', ar: 'TV (نسخة تانية)', b: 0xD8 },
+  { k: 'rgyb', ar: 'ألوان RGYB', b: 0x73 },
+  { k: 'playpause', ar: 'تشغيل/إيقاف مدمج', b: 0x9D },
+  { k: 'extra1', ar: 'إكسترا ١ (Okko)', b: 0x5B },
+  { k: 'extra2', ar: 'إكسترا ٢ (ivi)', b: 0xDB },
+  { k: 'extra3', ar: 'إكسترا ٣ (megogo)', b: 0x3B },
+];
+
 function catalog() {
-  if (S.data && S.data.commands && S.data.commands.length) return S.data.commands;
-  return Object.keys(DEFAULT_CMDS).map((k) => ({ k, b: DEFAULT_CMDS[k], ar: k }));
+  const base = (S.data && S.data.commands && S.data.commands.length)
+    ? S.data.commands.slice()
+    : Object.keys(DEFAULT_CMDS).map((k) => ({ k, b: DEFAULT_CMDS[k], ar: k }));
+  EXTRA_CMDS.forEach((c) => { if (!base.some((x) => x.b === c.b)) base.push(c); });
+  return base;
 }
 
 function candidatesFor(key) {
@@ -501,22 +519,20 @@ function paintAssign() {
 /* كل الأوامر اللي بتتشبه تكون باور سامسونج في المصدرين، بالبايت اللي بيتبعت
    فعلاً على الهوا. أول واحد هو الافتراضي، والباقي بدائل للشاشات المختلفة. */
 const POWER_TRIES = [
-  /* المجموعة ١: الفريم القياسي (البتات من الأقل للأهم، هيدر سامسونج ٤٥٠٠).
-     07/02 و 0707/40 هما نفس الفريم بالظبط — الفرق بس في طريقة الكتابة. */
-  { a: [0xE0, 0xE0], b: 0x40, hdr: 'samsung', ar: 'الباور المعتاد', note: 'عنوان 07 07 · أمر 02 (Flipper / irdb / infrared-protocols) — E0 E0 40 BF' },
-  { a: [0xE0, 0xE0], b: 0x67, hdr: 'samsung', ar: 'باور الريمونات الحديثة', note: 'عنوان 07 07 · أمر E6 — E0 E0 67 98' },
-  { a: [0xE0, 0xE0], b: 0x99, hdr: 'samsung', ar: 'تشغيل بس (Power on)', note: 'عنوان 07 07 · أمر 99 — E0 E0 99 66' },
-  { a: [0xE0, 0xE0], b: 0x19, hdr: 'samsung', ar: 'إطفاء بس (Standby)', note: 'عنوان 07 07 · أمر 98 — E0 E0 19 E6' },
-  /* المجموعة ٢: نفس الأمر بهيدر NEC ٩ مللي (اللي النسخة القديمة كانت بتبعته) */
-  { a: [0xE0, 0xE0], b: 0x40, hdr: 'nec', ar: 'نفس الباور بهيدر NEC', note: 'هيدر ٩٠٠٠/٤٥٠٠ — لو الشاشة بتقبل الاتنين' },
-  /* المجموعة ٣: الأمر زي ما هو مكتوب في الملفات (لو الفريم مش معكوس) */
-  { a: [0xE0, 0xE0], b: 0x02, hdr: 'samsung', ar: 'أمر 02 زي ما هو', note: 'لو البايت مش معكوس — E0 E0 02 FD' },
-  { a: [0xE0, 0xE0], b: 0x98, hdr: 'samsung', ar: 'أمر 98 زي ما هو', note: 'إطفاء بالكتابة الأصلية — E0 E0 98 67' },
-  { a: [0xE0, 0xE0], b: 0x99, hdr: 'samsung', ar: 'أمر 99 زي ما هو', note: 'تشغيل بالكتابة الأصلية' },
-  { a: [0xE0, 0xE0], b: 0xE6, hdr: 'samsung', ar: 'أمر E6 زي ما هو', note: 'باور حديث بالكتابة الأصلية' },
-  /* المجموعة ٤: عنوان 8 بت مكتوب حرفيًا (07 07) */
-  { a: [0x07, 0x07], b: 0x40, hdr: 'samsung', ar: 'عنوان 07 07 حرفي', note: 'لو العنوان مش معكوس — 07 07 40 BF' },
-  { a: [0x07, 0x07], b: 0x02, hdr: 'samsung', ar: 'عنوان 07 07 وأمر 02 حرفي', note: '07 07 02 FD' },
+  /* مرتبة بالأرجح: الأول هو اللي في أغلب شاشات سامسونج، وبعده البدائل.
+     كل صف بيبعت فريم سامسونج كامل (هيدر ٤٥٠٠/٤٥٠٠) إلا اللي مكتوب غير كده. */
+  { a: [0xE0, 0xE0], b: 0x40, hdr: 'samsung', ar: 'الباور المعتاد (تبديل)', note: 'E0 E0 40 BF · أمر 02' },
+  { a: [0xE0, 0xE0], b: 0x02, hdr: 'samsung', ar: 'أمر 02 زي ما هو', note: 'E0 E0 02 FD' },
+  { a: [0xE0, 0xE0], b: 0x67, hdr: 'samsung', ar: 'باور الريمونات الحديثة', note: 'E0 E0 67 98 · أمر E6' },
+  { a: [0xE0, 0xE0], b: 0x99, hdr: 'samsung', ar: 'تشغيل بس (Power on)', note: 'E0 E0 99 66 · أمر 99' },
+  { a: [0xE0, 0xE0], b: 0x19, hdr: 'samsung', ar: 'إطفاء بس (Standby)', note: 'E0 E0 19 E6 · أمر 98' },
+  { a: [0xE0, 0xE0], b: 0x98, hdr: 'samsung', ar: 'أمر 98 زي ما هو', note: 'E0 E0 98 67' },
+  { a: [0xE0, 0xE0], b: 0xE6, hdr: 'samsung', ar: 'أمر E6 زي ما هو', note: 'E0 E0 E6 19' },
+  { a: [0xE0, 0xE0], b: 0xC4, hdr: 'samsung', ar: 'باور C4', note: 'E0 E0 C4 3B · مكتوب -/-- في عيّنات IvanGlinkin، وباور في شاشات تانية' },
+  { a: [0xE0, 0xE0], b: 0x5A, hdr: 'samsung', ar: 'باور 5A', note: 'E0 E0 5A A5 · من قوايم سامسونج التانية' },
+  { a: [0xE0, 0xE0], b: 0x0A, hdr: 'samsung', ar: 'باور 0A', note: 'E0 E0 0A F5' },
+  { a: [0xE0, 0xE0], b: 0x0B, hdr: 'samsung', ar: 'باور 0B', note: 'E0 E0 0B F4' },
+  { a: [0xE0, 0xE0], b: 0x40, hdr: 'nec', ar: 'نفس الباور بهيدر NEC', note: 'E0 E0 40 BF بهيدر ٩٠٠٠/٤٥٠٠ (نسخة ١ و٢) — لو الشاشة بتقبل الاتنين' },
 ];
 
 function powerTries() {
@@ -565,7 +581,7 @@ function paintCodes() {
 
   const back = el('button', 'btn ghost sm', '‹ رجوع للريموت');
   back.style.marginBottom = '10px';
-  back.onclick = () => { stopSweep(); S.view = 'remote'; paint(); };
+  back.onclick = () => { stopRun(); S.view = 'remote'; paint(); };
   app.appendChild(back);
 
   const d = diagInfo();
@@ -612,14 +628,15 @@ function paintCodes() {
   card.appendChild(el('h2', null, 'أكواد الباور'));
   card.appendChild(el('p', 'muted small', 'دوس «جرّب» على كل واحد وانت واقف قصاد الشاشة. اللي يفتح أو يقفل الشاشة دوس «استخدمه» عشان يبقى زر الباور. كل زر بيبعت فريم سامسونج كامل (عنوان ' + hex2(S.saved.a[0]) + ' ' + hex2(S.saved.a[1]) + ' + الأمر).'));
 
-  powerTries().forEach((c) => {
+  powerTries().forEach((c, i) => {
     const addr = c.a || [0xE0, 0xE0];
     const isCur = S.saved.c.power === c.b && S.saved.a[0] === addr[0] && S.saved.a[1] === addr[1];
     const row = el('div', 'pw-row' + (isCur ? ' cur' : ''));
     const info = el('div', 'pw-info');
-    info.innerHTML = '<b>0x' + hex2(c.b) + '</b>' +
+    info.innerHTML = '<span class="pw-num">' + (i + 1) + '</span>' +
+      '<b>0x' + hex2(c.b) + '</b>' +
       '<span>' + (c.ar || '') + '</span>' +
-      '<small class="muted" style="direction:rtl">' + (c.note || '') + '</small>';
+      '<small class="muted">' + (c.note || '') + '</small>';
     const t = el('button', 'btn primary pw-try', 'جرّب');
     t.onclick = () => { sendByte(c.b, c.ar, addr, c.hdr); };
     const u = el('button', 'btn ghost pw-use', isCur ? '✓' : 'استخدمه');
@@ -631,87 +648,170 @@ function paintCodes() {
   });
   app.appendChild(card);
 
-  /* ---------- مسح العناوين (لو مفيش أي كود شغال) ---------- */
-  const sc = el('div', 'card');
-  sc.appendChild(el('h2', null, 'مفيش ولا كود شغال؟'));
-  sc.appendChild(el('p', 'muted small', 'التطبيق بيبعت لأغلب شاشات سامسونج على العنوان ' + hex2(S.saved.a[0]) + ' ' + hex2(S.saved.a[1]) + '. لو الشاشة مش بتستجيب لأي أمر، ده بيدوّر على العنوان الصح: بيبعت أمر الباور لكل عنوان من 00 لـ FF كل ' + (SWEEP_MS / 1000) + ' ثانية. أول ما الشاشة تعمل حاجة، دوس «الشاشة استجابت».'));
+  /* ---------- كل أوامر سامسونج ---------- */
+  const all = el('div', 'card');
+  all.appendChild(el('h2', null, 'كل أكواد سامسونج'));
+  all.appendChild(el('p', 'muted small', 'كل أمر ظهر في المصادر اللي استخدمتها (' + catalog().length + ' أمر) بنفس ترتيب فريم سامسونج: العنوان ' + hex2(0xE0) + ' ' + hex2(0xE0) + ' + البايت + مقلوبه. دوس «جرّب» على أي واحد — مش لازم يكون باور، أي أمر بيتبعت زي ما هو. لو الشاشة عملت أي حاجة قولي رقمه.'));
+  const list = el('div', 'cmd-list');
+  catalog().forEach((c, i) => {
+    const row = el('div', 'cmd-row2');
+    const nm = el('span', 'cmd-name');
+    nm.innerHTML = '<i class="cmd-num">' + (i + 1) + '</i> ' + (c.ar || c.k);
+    const hx = el('span', 'cmd-hex');
+    hx.textContent = '0x' + hex2(c.b);
+    const t = el('button', 'btn primary xs', 'جرّب');
+    t.onclick = () => { sendByte(c.b, c.ar); };
+    row.appendChild(nm);
+    row.appendChild(hx);
+    row.appendChild(t);
+    list.appendChild(row);
+  });
+  all.appendChild(list);
+  app.appendChild(all);
 
-  if (S.sweep.on) {
-    const now = el('div', 'sweep-now', 'بيبعت دلوقتي: <b id="sweepNow" style="font-family:ui-monospace,monospace;direction:ltr">' + hex2(S.sweep.addr) + ' ' + hex2(S.sweep.addr) + '</b>');
-    sc.appendChild(now);
-    const bar = el('div', 'bar');
-    const fill = el('i');
-    fill.id = 'sweepBar';
-    fill.style.width = Math.round(((S.sweep.addr + 1) / 256) * 100) + '%';
-    bar.appendChild(fill);
-    sc.appendChild(bar);
-    const good = el('button', 'btn good', 'الشاشة استجابت ✓');
-    good.onclick = () => confirmSweep();
-    sc.appendChild(good);
-    const stop = el('button', 'btn ghost sm', 'وقّف المسح');
-    stop.style.marginTop = '10px';
-    stop.onclick = () => { stopSweep(); paintCodes(); };
-    sc.appendChild(stop);
-  } else {
-    const go = el('button', 'btn ghost', 'ابدأ مسح العناوين');
-    go.onclick = () => startSweep();
-    sc.appendChild(go);
-    if (S.saved.a[0] !== 0xE0) {
-      const rv = el('button', 'btn ghost sm', 'رجّع عنوان سامسونج (' + hex2(0xE0) + ' ' + hex2(0xE0) + ')');
-      rv.style.marginTop = '10px';
-      rv.onclick = () => { S.saved.a = [0xE0, 0xE0]; Store.set('sr.saved', S.saved); toast('رجع لعنوان سامسونج', 1600); paintCodes(); };
-      sc.appendChild(rv);
-    }
-  }
-  app.appendChild(sc);
+  app.appendChild(runCard());
 
   paintGear();
 }
 
-/* ---------- مسح العناوين ---------- */
-const SWEEP_MS = 2400;
+/* ---------- جرّب الكل: بيمشي لوحده على كل الاحتمالات ---------- */
+const RUN_MS = 2500;
 
-function startSweep() {
-  stopSweep();
-  S.sweep = { on: true, addr: 0, timer: null };
+/* ترتيب الجولة:
+   ١) أكواد الباور المعروفة على عنوان سامسونج (07 07) — الأرجح الأول.
+   ٢) بعدها كل عنوان من 00 لـ FF بأمر الباور المعتاد (40). */
+function buildRunPlan() {
+  const plan = [];
+  powerTries().forEach((c) => plan.push({ a: c.a || [0xE0, 0xE0], b: c.b, hdr: c.hdr || 'samsung', label: c.ar }));
+  for (let a = 0; a < 256; a++) {
+    if (a === 0xE0) continue;
+    plan.push({ a: [a, a], b: 0x40, hdr: 'samsung', label: 'عنوان ' + hex2(a) + ' بأمر الباور المعتاد' });
+  }
+  return plan;
+}
+
+function startRun() {
+  stopRun();
+  S.run = { on: true, paused: false, step: -1, plan: buildRunPlan(), timer: null, cur: null };
   paintCodes();
-  sweepStep();
+  runStep();
 }
 
-function stopSweep() {
-  if (S.sweep && S.sweep.timer) clearTimeout(S.sweep.timer);
-  if (S.sweep) { S.sweep.on = false; S.sweep.timer = null; }
-}
-
-function sweepStep() {
-  if (!S.sweep || !S.sweep.on) return;
-  const a = S.sweep.addr;
-  const pattern = samsungPattern(a, a, 0x40);
-  IR.send(pattern, 38000);
+function runStep() {
+  const r = S.run;
+  if (!r || !r.on || r.paused) return;
+  r.step++;
+  if (r.step >= r.plan.length) {
+    stopRun();
+    paintCodes();
+    toast('خلصنا كل المحاولات — لو الشاشة عملت أي حاجة، ابدأ تاني ودوس «الشاشة استجابت»', 4000);
+    return;
+  }
+  const c = r.plan[r.step];
+  r.cur = c;
+  IR.send(samsungPattern(c.a[0], c.a[1], c.b, c.hdr), 38000);
   IR.buzz(10);
   S.sentCount = (S.sentCount || 0) + 1;
-  try { if (window.AndroidIR && typeof window.AndroidIR.noteByte === 'function') window.AndroidIR.noteByte(0x40); } catch (e) {}
-  const n = document.getElementById('sweepNow');
-  if (n) n.textContent = hex2(a) + ' ' + hex2(a);
-  const bar = document.getElementById('sweepBar');
-  if (bar) bar.style.width = Math.round(((a + 1) / 256) * 100) + '%';
-  S.sweep.timer = setTimeout(() => {
-    if (!S.sweep || !S.sweep.on) return;
-    S.sweep.addr++;
-    if (S.sweep.addr > 255) { stopSweep(); paintCodes(); toast('خلصنا كل العناوين — مفيش ولا واحد اشتغل', 2600); return; }
-    sweepStep();
-  }, SWEEP_MS);
+  try { if (window.AndroidIR && typeof window.AndroidIR.noteByte === 'function') window.AndroidIR.noteByte(c.b); } catch (e) {}
+  updateRunUi();
+  r.timer = setTimeout(runStep, RUN_MS);
 }
 
-function confirmSweep() {
-  const a = S.sweep ? S.sweep.addr : 0xE0;
-  stopSweep();
-  S.saved.a = [a, a];
-  S.saved.c.power = 0x40;
+function pauseRun() {
+  const r = S.run;
+  if (!r || !r.on) return;
+  r.paused = true;
+  if (r.timer) clearTimeout(r.timer);
+  r.timer = null;
+  paintCodes();
+}
+
+function resumeRun() {
+  const r = S.run;
+  if (!r || !r.on) return;
+  r.paused = false;
+  paintCodes();
+  runStep();
+}
+
+function stopRun() {
+  if (S.run && S.run.timer) clearTimeout(S.run.timer);
+  S.run = { on: false, paused: false, step: -1, plan: [], timer: null, cur: null };
+}
+
+function confirmRun() {
+  const r = S.run;
+  const c = r && r.cur;
+  stopRun();
+  if (!c) { toast('مفيش حاجة اتبعتت لسه', 1800); paintCodes(); return; }
+  S.saved.a = [c.a[0], c.a[1]];
+  S.saved.hdr = c.hdr || 'samsung';
+  S.saved.c.power = c.b;
+  S.saved.o = S.saved.o || {};
+  delete S.saved.o.power;
   Store.set('sr.saved', S.saved);
-  toast('اتحفظ العنوان ' + hex2(a) + ' ' + hex2(a) + ' ✓ جرّب باقي الأزرار', 2600);
+  toast('اتحفظ ✓ عنوان ' + hex2(c.a[0]) + ' ' + hex2(c.a[1]) + ' · بايت ' + hex2(c.b), 3200);
   S.view = 'remote';
   paint();
+}
+
+function updateRunUi() {
+  const r = S.run;
+  if (!r) return;
+  const c = r.cur;
+  const n = document.getElementById('runNow');
+  if (n && c) n.innerHTML = '<b style="font-family:ui-monospace,monospace;direction:ltr">' + hex2(c.a[0]) + ' ' + hex2(c.a[1]) + ' · ' + hex2(c.b) + '</b><br><small class="muted">' + (c.label || '') + '</small>';
+  const s2 = document.getElementById('runStep');
+  if (s2) s2.textContent = 'محاولة ' + (r.step + 1) + ' من ' + r.plan.length;
+  const bar = document.getElementById('runBar');
+  if (bar) bar.style.width = Math.round(((r.step + 1) / r.plan.length) * 100) + '%';
+}
+
+function runCard() {
+  const sc = el('div', 'card');
+  sc.appendChild(el('h2', null, 'جرّب الكل'));
+  sc.appendChild(el('p', 'muted small', 'التطبيق بيمشي لوحده على كل الاحتمالات، كل ' + (RUN_MS / 1000) + ' ثانية محاولة، وبيوري على الشاشة العنوان والبايت اللي بيبعته دلوقتي. أول ما الشاشة تعمل أي حاجة (تفتح، تقفل، تنوّر) دوس «الشاشة استجابت» — هيتحفظ بالظبط العنوان والبايت اللي كانوا بيتبعتوا في اللحظة دي.'));
+
+  const r = S.run;
+  if (r && r.on) {
+    const now = el('div', 'run-now');
+    now.id = 'runNow';
+    if (r.cur) now.innerHTML = '<b style="font-family:ui-monospace,monospace;direction:ltr">' + hex2(r.cur.a[0]) + ' ' + hex2(r.cur.a[1]) + ' · ' + hex2(r.cur.b) + '</b><br><small class="muted">' + (r.cur.label || '') + '</small>';
+    sc.appendChild(now);
+
+    const step = el('div', 'muted small center');
+    step.id = 'runStep';
+    step.textContent = 'محاولة ' + (r.step + 1) + ' من ' + r.plan.length;
+    sc.appendChild(step);
+
+    const bar = el('div', 'bar');
+    const fill = el('i');
+    fill.id = 'runBar';
+    fill.style.width = Math.round(((r.step + 1) / r.plan.length) * 100) + '%';
+    bar.appendChild(fill);
+    sc.appendChild(bar);
+
+    if (r.paused) {
+      sc.appendChild(el('p', 'warn', 'الجولة وقفت لما التطبيق خرج من الشاشة (قفل/تطبيق تاني). كمّل من نفس المكان، أو دوس «الشاشة استجابت» لو الشاشة عملت حاجة.'));
+      const cont = el('button', 'btn primary', 'كمّل من نفس المكان');
+      cont.onclick = () => resumeRun();
+      sc.appendChild(cont);
+    }
+
+    const good = el('button', 'btn good big', 'الشاشة استجابت ✓');
+    good.onclick = () => confirmRun();
+    sc.appendChild(good);
+
+    const stop = el('button', 'btn ghost', 'وقّف');
+    stop.onclick = () => { stopRun(); paintCodes(); };
+    sc.appendChild(stop);
+  } else {
+    const go = el('button', 'btn primary', 'جرّب الكل (' + buildRunPlan().length + ' محاولة)');
+    go.onclick = () => startRun();
+    sc.appendChild(go);
+    sc.appendChild(el('p', 'muted small', 'الترتيب: أكواد الباور المعروفة على عنوان سامسونج الأول (40، 02، 67، 99، 19، 98، E6، C4، 5A، 0A، 0B، وهيدر NEC)، وبعدها كل عنوان من 00 لـ FF بأمر الباور المعتاد. الطول كله حوالي ' + Math.round((buildRunPlan().length * RUN_MS) / 60000) + ' دقيقة.'));
+  }
+  return sc;
 }
 
 /* ============================ الإعدادات ============================ */
@@ -929,6 +1029,9 @@ async function boot() {
     S.view = S.view === 'settings' ? 'remote' : 'settings';
     paint();
   };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && S.run && S.run.on && !S.run.paused) pauseRun();
+  });
   const cb = document.getElementById('codesBtn');
   if (cb) cb.onclick = () => { S.view = S.view === 'codes' ? 'remote' : 'codes'; paint(); };
   paint();
@@ -939,7 +1042,7 @@ async function boot() {
 if (typeof window !== 'undefined') {
   window.__ir = { S, necPattern, pressSlot, slotCmd, paint };
   window.__irBack = function () {
-    if (S.view === 'codes') { stopSweep(); S.view = 'remote'; paint(); return true; }
+    if (S.view === 'codes') { stopRun(); S.view = 'remote'; paint(); return true; }
     if (S.view === 'assign') { S.assign = { step: 'list', key: null }; S.view = 'remote'; paint(); return true; }
     if (S.view === 'settings') { S.view = 'remote'; paint(); return true; }
     return false;
