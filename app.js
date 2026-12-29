@@ -440,7 +440,7 @@ function paintAssign() {
       ev.stopPropagation();
       S.saved.o = S.saved.o || {};
       S.saved.o[key] = cb;
-      Store.set('ir.saved', S.saved);
+      Store.set('sr.saved', S.saved);
       toast('اتظبط: ' + label + ' = ' + name + ' (' + hex2(cb) + ')', 2000);
       S.assign = { step: 'list', key: null };
       paint();
@@ -472,7 +472,7 @@ function paintAssign() {
     reset.style.marginTop = '10px';
     reset.onclick = () => {
       delete S.saved.o[key];
-      Store.set('ir.saved', S.saved);
+      Store.set('sr.saved', S.saved);
       toast('رجع للأصل', 1400);
       S.assign = { step: 'list', key: null };
       paint();
@@ -512,7 +512,7 @@ function paintSettings() {
   sw.onclick = () => {
     S.saved.c.power = S.saved.c.power === 0x67 ? 0x40 : 0x67;
     delete (S.saved.o || {}).power;
-    Store.set('ir.saved', S.saved);
+    Store.set('sr.saved', S.saved);
     toast('الباور بقى ' + hex2(S.saved.c.power), 1600);
     paint();
   };
@@ -554,7 +554,7 @@ function paintSettings() {
   fsw.style.padding = '7px 14px';
   fsw.onclick = () => {
     S.saved.flip = !S.saved.flip;
-    Store.set('ir.saved', S.saved);
+    Store.set('sr.saved', S.saved);
     toast(S.saved.flip ? 'الأسهم اتعكست' : 'الأسهم زي الأصل', 1400);
     paint();
   };
@@ -568,7 +568,7 @@ function paintSettings() {
   resetAll.style.marginTop = '10px';
   resetAll.onclick = () => {
     S.saved = defaultSaved();
-    Store.set('ir.saved', S.saved);
+    Store.set('sr.saved', S.saved);
     toast('رجع كله للأصل', 1600);
     paint();
   };
@@ -597,7 +597,7 @@ function paintSettings() {
   }
 
   const b4 = el('button', 'btn ghost sm', 'شوف لو فيه تحديث');
-  b4.onclick = async () => { LS.del('ir.versionCheck'); await checkAppVersion(true); toast('اتأكدنا', 1200); };
+  b4.onclick = async () => { LS.del('sr.versionCheck'); await checkAppVersion(true); toast('اتأكدنا', 1200); };
   card4.appendChild(b4);
   card4.appendChild(el('p', 'muted small', 'النسخة ' + APP_VERSION));
   app.appendChild(card4);
@@ -636,9 +636,9 @@ function showUpdateBanner(text, onClick, kind) {
 
 async function checkAppVersion(force) {
   if (!navigator.onLine) return;
-  const last = LS.get('ir.versionCheck', 0);
+  const last = LS.get('sr.versionCheck', 0);
   if (!force && Date.now() - last < 6 * 60 * 60 * 1000) return;
-  LS.set('ir.versionCheck', Date.now());
+  LS.set('sr.versionCheck', Date.now());
   try {
     const r = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return;
@@ -674,11 +674,14 @@ async function boot() {
     S.data = await r.json();
   } catch (e) { S.data = null; }
 
-  S.saved = Store.get('ir.saved', null);
-  if (!S.saved || !S.saved.c || S.saved.c.power == null) {
+  S.saved = Store.get('sr.saved', null);
+  /* بنقبل الكود المحفوظ بس لو هو كود سامسونج فعلاً (عنوان E0 E0 وفيه أمر باور).
+     ده بيمنع أي كود تاني متسجل في نفس أصل الموقع إنه يتقرا بالغلط. */
+  const isSamsung = !!(S.saved && S.saved.c && S.saved.c.power != null && S.saved.a && S.saved.a[0] === 0xE0 && S.saved.a[1] === 0xE0);
+  if (!isSamsung) {
     // أول تشغيل (أو تخزين اتمسح): بنبدأ بكود سامسونج على طول، مفيش اختيار
     S.saved = defaultSaved();
-    Store.set('ir.saved', S.saved);
+    Store.set('sr.saved', S.saved);
   }
   S.saved.a = S.saved.a || SAMSUNG_ADDR.slice();
   S.saved.o = S.saved.o || {};
