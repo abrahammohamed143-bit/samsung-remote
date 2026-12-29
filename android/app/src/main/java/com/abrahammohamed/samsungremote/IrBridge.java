@@ -37,6 +37,16 @@ public class IrBridge {
     private final SharedPreferences prefs;
     private final ExecutorService queue = Executors.newSingleThreadExecutor();
 
+    /* عدادات التشخيص: بنسجل كل محاولة إرسال ونتيجتها عشان الشاشة تقدر تقول
+       هل المشكلة في الباعث ولا في الكود. */
+    private int okCount = 0;
+    private int failCount = 0;
+    private int lastLen = 0;
+    private int lastFreq = 0;
+    private int lastByte = -1;
+    private long lastAt = 0;
+    private String lastError = null;
+
     IrBridge(Context context) {
         this.ctx = context.getApplicationContext();
         this.ir = (ConsumerIrManager) ctx.getSystemService(Context.CONSUMER_IR_SERVICE);
@@ -183,7 +193,12 @@ public class IrBridge {
     /** إرسال نمط نبضات: نص فيه أرقام ميكروثانية مفصولة بفاصلة، وتردد بالهرتز. */
     @JavascriptInterface
     public boolean transmit(final String patternCsv, final int frequency) {
-        if (ir == null || !ir.hasIrEmitter() || patternCsv == null || patternCsv.isEmpty()) {
+        if (ir == null || !ir.hasIrEmitter()) {
+            noteFail("مفيش باعث أشعة في الجهاز");
+            return false;
+        }
+        if (patternCsv == null || patternCsv.isEmpty()) {
+            noteFail("النمط فاضي");
             return false;
         }
         final int freq = frequency > 0 ? frequency : 38000;
@@ -195,21 +210,86 @@ public class IrBridge {
                 pattern[i] = (int) Double.parseDouble(parts[i].trim());
             }
         } catch (Exception e) {
+            noteFail("النمط مش مفهوم: " + e);
             return false;
         }
         if (pattern.length < 2) {
+            noteFail("النمط قصير أوي (" + pattern.length + ")");
             return false;
         }
+        lastLen = pattern.length;
+        lastFreq = freq;
         queue.execute(new Runnable() {
             @Override
             public void run() {
                 try {
                     ir.transmit(freq, pattern);
-                } catch (Exception ignored) {
+                    noteOk();
+                } catch (Throwable t) {
+                    noteFail("transmit رمى: " + t);
                 }
             }
         });
         return true;
+    }
+
+    private synchronized void noteOk() {
+        okCount++;
+        lastAt = System.currentTimeMillis();
+        lastError = null;
+    }
+
+    private synchronized void noteFail(String why) {
+        failCount++;
+        lastAt = System.currentTimeMillis();
+        lastError = why;
+    }
+
+    /** آخر بايت اتبعت (لو معروف) — بيتسجل من الجافاسكريبت عشان يبان في التشخيص. */
+    @JavascriptInterface
+    public void noteByte(int b) {
+        synchronized (this) {
+            lastByte = b;
+        }
+    }
+
+    /** تشخيص كامل: الباعث، الترددات، ونتيجة آخر إرسال. */
+    @JavascriptInterface
+    public String diag() {
+        JSONObject o = new JSONObject();
+        try {
+            boolean has = ir != null && ir.hasIrEmitter();
+            o.put("has", has);
+            o.put("api", Build.VERSION.SDK_INT);
+            o.put("device", Build.MANUFACTURER + " " + Build.MODEL);
+            o.put("app", "android");
+            JSONArray freqs = new JSONArray();
+            if (has) {
+                ConsumerIrManager.CarrierFrequencyRange[] ranges = ir.getCarrierFrequencies();
+                if (ranges != null) {
+                    for (ConsumerIrManager.CarrierFrequencyRange r : ranges) {
+                        freqs.put(r.getMinFrequency() + "-" + r.getMaxFrequency());
+                    }
+                }
+            }
+            o.put("freqs", freqs);
+            synchronized (this) {
+                o.put("ok", okCount);
+                o.put("fail", failCount);
+                o.put("lastLen", lastLen);
+                o.put("lastFreq", lastFreq);
+                o.put("lastByte", lastByte);
+                o.put("lastAt", lastAt);
+                o.put("lastError", lastError == null ? JSONObject.NULL : lastError);
+            }
+        } catch (Exception e) {
+            try {
+                o.put("has", false);
+                o.put("error", String.valueOf(e));
+            } catch (Exception ignored) {
+            }
+        }
+        return o.toString();
     }
 
     /** اهتزاز قصير عند الضغط على أي زر. */

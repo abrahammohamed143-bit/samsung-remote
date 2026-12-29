@@ -11,9 +11,12 @@
   "note": "سامسونج بتستخدم NEC بعنوان ١٦ بت 07 07 (اللي بيتبعت على الهوا E0 E0). البايتات هنا هي اللي بتتبعت فعلاً (on-air)، والملفات المنشورة بتكتبها معكوسة البتات.",
   "sources": [
    "Flipper-IRDB — TVs/Samsung (٥٧ ملف .ir، أوامر Samsung32) — github.com/Lucaslhm/Flipper-IRDB",
-   "irdb — codes/Samsung/TV/7,7.csv (NECx2) — github.com/probonopd/irdb"
+   "irdb — codes/Samsung/TV/7,7.csv (NECx2) — github.com/probonopd/irdb",
+   "home-assistant-libs/infrared-protocols — commands/samsung.py (leader 4500/4500, POWER=0x02, POWER_ON=0x99, POWER_OFF=0x98) و codes/samsung/tv.py",
+   "flipperdevices/flipperzero-firmware — lib/infrared/encoder_decoder/samsung (preamble 4500/4500, 32 data bits, address_length 8)"
   ],
-  "cross_check": "٣٧ أمر اتقابلوا بين المصدرين وكلهم متطابقين"
+  "cross_check": "٣٧ أمر اتقابلوا بين المصدرين وكلهم متطابقين",
+  "frame": "Samsung32: leader 4500/4500, bit0 560/560, bit1 560/1690, 38kHz, 32 bits (address, address, command, ~command) LSB-first per byte"
  },
  "commands": [
   {
@@ -454,5 +457,117 @@
     "note": "نسخة تانية من INFO"
    }
   ]
- }
+ },
+ "power_candidates": [
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 64,
+   "hdr": "samsung",
+   "ar": "الباور المعتاد",
+   "note": "عنوان 07 07 · أمر 02 — E0 E0 40 BF"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 103,
+   "hdr": "samsung",
+   "ar": "باور الريمونات الحديثة",
+   "note": "عنوان 07 07 · أمر E6 — E0 E0 67 98"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 153,
+   "hdr": "samsung",
+   "ar": "تشغيل بس (Power on)",
+   "note": "عنوان 07 07 · أمر 99"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 25,
+   "hdr": "samsung",
+   "ar": "إطفاء بس (Standby)",
+   "note": "عنوان 07 07 · أمر 98"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 64,
+   "hdr": "nec",
+   "ar": "نفس الباور بهيدر NEC",
+   "note": "هيدر ٩٠٠٠/٤٥٠٠ كبديل"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 2,
+   "hdr": "samsung",
+   "ar": "أمر 02 زي ما هو",
+   "note": "لو البايت مش معكوس"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 152,
+   "hdr": "samsung",
+   "ar": "أمر 98 زي ما هو",
+   "note": "إطفاء بالكتابة الأصلية"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 153,
+   "hdr": "samsung",
+   "ar": "أمر 99 زي ما هو",
+   "note": "تشغيل بالكتابة الأصلية"
+  },
+  {
+   "a": [
+    224,
+    224
+   ],
+   "b": 230,
+   "hdr": "samsung",
+   "ar": "أمر E6 زي ما هو",
+   "note": "باور حديث بالكتابة الأصلية"
+  },
+  {
+   "a": [
+    7,
+    7
+   ],
+   "b": 64,
+   "hdr": "samsung",
+   "ar": "عنوان 07 07 حرفي",
+   "note": "لو العنوان مش معكوس"
+  },
+  {
+   "a": [
+    7,
+    7
+   ],
+   "b": 2,
+   "hdr": "samsung",
+   "ar": "عنوان 07 07 وأمر 02 حرفي",
+   "note": "07 07 02 FD"
+  }
+ ]
 }
