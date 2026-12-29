@@ -1,0 +1,96 @@
+name: Build and publish APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Copy web app into Android assets
+        run: |
+          set -e
+          mkdir -p android/app/src/main/assets
+          cp index.html app.js styles.css manifest.webmanifest sw.js android/app/src/main/assets/
+          rm -rf android/app/src/main/assets/data android/app/src/main/assets/icons
+          cp -R data icons android/app/src/main/assets/
+          test -f android/app/src/main/assets/index.html
+          test -f android/app/src/main/assets/app.js
+          test -f android/app/src/main/assets/data/samsung.json
+          test -f android/app/src/main/assets/icons/icon-192.png
+          python3 -c "import json;d=json.load(open('android/app/src/main/assets/data/samsung.json'));c={x['k']:x['b'] for x in d['commands']};print('commands:',len(c));assert len(c)>=60;assert c['power']==0x40;assert c['vol_up']==0xE0;assert c['ok']==0x16"
+
+      - name: Build APK
+        run: |
+          set -e
+          BUILD=$(python3 -c "import json;print(json.load(open('version.json'))['build'])")
+          cd android
+          set -o pipefail
+          gradle --no-daemon :app:assembleDebug -Pvc=$BUILD -Pvn="1.0.$BUILD" 2>&1 | tee /tmp/build.log
+
+      - name: Sign APK with the app fixed key
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+          echo "build-tools: $BT"
+          cp android/app/build/outputs/apk/debug/app-debug.apk unsigned.apk
+          "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks android/app/keystore/samsungremote-release.p12 \
+            --ks-type PKCS12 --ks-pass pass:SmSungR3m0te_Ab7K9QX2 \
+            --ks-key-alias samsungremote --key-pass pass:SmSungR3m0te_Ab7K9QX2 \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+            --out samsung-remote.apk aligned.apk
+          DIGEST=$("$BT/apksigner" verify --print-certs samsung-remote.apk | grep -i "SHA-256 digest" | head -1 | sed 's/.*digest: *//' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "sha256: $DIGEST"
+          [ "$DIGEST" = "19db71cbd02123c11c90c62702ed05cba95a9da85759d51b0d62c290ae603fd7" ] || { echo "unexpected signing key"; exit 1; }
+
+      - name: Check APK contents
+        run: |
+          unzip -l samsung-remote.apk | grep -E "assets/(index.html|app.js|data/samsung.json|icons/icon-192.png)" || { echo "assets missing from APK"; exit 1; }
+          ls -lh samsung-remote.apk
+
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          BUILD=$(python3 -c "import json;print(json.load(open('version.json'))['build'])")
+          TAG="apk-build-$BUILD"
+          TITLE=$(python3 -c "import json;print('ريموت سامسونج — نسخة '+str(json.load(open('version.json'))['build']))")
+          NOTES=$(python3 -c "import json;print(json.load(open('version.json'))['notes'])")
+          gh release create "$TAG" ./samsung-remote.apk --repo "$GITHUB_REPOSITORY" --title "$TITLE" --notes "$NOTES" --latest \
+            || gh release upload "$TAG" ./samsung-remote.apk --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Print download link
+        run: echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/samsung-remote.apk"
